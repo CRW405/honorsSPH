@@ -82,9 +82,6 @@ This is what I had in mine for potential tasks that we will have throughout the 
     * **Done** when adjusting it visibly changes fluid behavior in real time
 
 
-> *Note: HackOKC can potentially slow us down the first week*
-
-
 ## Decemeber
 
 > **Goal:**

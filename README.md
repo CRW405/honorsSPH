@@ -5,65 +5,47 @@
 
 A 2D SPH fluid sim for a physics honors contract.
 
+## Tech
+
+- Python
+- Numpy
+- Scipy
+- Raylib
+
 ## Goals
 
-- Real time or pre rendered fluid sim
-- Interactivity of some sort such as defining liquid spawn, customizable variables, etc
-- Visual impact > technical impressiveness due to audience
+- Real time 2D SPH fluid sim using particles for presentation.
+- Model: Density, Fluidity, Pressure.
+- Spawn liquid with a click.
+- Ability to adjust: Density, Fluidity, Pressure
+
+## Organization
+
+- Git issues as a tasklist.
+- Every person must complete one task per round.
+
+## Contributors
+
+* Bryan    - Project Lead
+* Caleb    - Technical Lead
+* Symphony - Physics Lead
+
+## Resources
+
+- [Numpy](https://numpy.org/])
+- [Scipy](https://scipy.org/)
+- [Raylib](https://www.raylib.com/)
+- [Raylib Python Bindings](https://electronstudio.github.io/raylib-python-cffi/)
+- [Ch. 14.1 - Fluids, Density, and Pressure](https://openstax.org/books/university-physics-volume-1/pages/14-1-fluids-density-and-pressure)
+- [Ch. 14.5 - Fluid Dynamics](https://openstax.org/books/university-physics-volume-1/pages/14-5-fluid-dynamics)
+- [Ch. 14.7 - Viscosity and Turbulence](https://openstax.org/books/university-physics-volume-1/pages/14-7-viscosity-and-turbulence)
+- [Navier-Stokes Wikipedia](https://en.wikipedia.org/wiki/Navier%E2%80%93Stokes_equations)
+
+## Setup
+
+1 - set up venv with `python -m venv venv` at the project root \
+2 - activate venv with `source venv/bin/activate` (Linux) or `venv\Scripts\activate` (Windows) \
+3 - install dependencies with `pip install -r requirements.txt` \ 
+4 - run the program with `python ./src/main.py`
 
 ## Notes
-
-### Personal Concerns
-
-- This is a difficult and ambitious project
-- I do not have the bandwidth to do a majority of work, workload needs to split evenly
-- < 2 months is not a lot of time
-- Reliance on AI will cripple us, all code needs to be written by you.
-- This project requires a good understanding of the whole codebase, theory, and implementation
-- I get ahead of myself too easily and need to be told no. I would be a bad team lead for this
-
-### Decision point
-
-We need to decide on a tech stack now.
-
-#### C path
-
-display, input, and, graphics stuff handled by raylib
-
-##### Pros
-
-- I personally like C
-- C is very fast
-- Data and CPU oriented programming is perfect for this use case
-- You learn C and low level programming
-- From scratch
-
-##### Cons
-
-- You two would need to learn:
-    - C
-    - data oriented programming
-    - Compiled language basics
-    - Cmake - I can probably set this up for us
-    - Raylib
-- C does not even have strings, dynamic arrays, other things you probably expect a language to have
-- C does not hold you hand at all
-
-#### Python path
-
-We could use:
-- Raylib - for real time
-- MatplotLib - for pre rendered
-- PyGame - I dont like PyGame but it is an option
-- Taichi Lang - faster code
-
-##### Pros
-
-- Quicker development turnaround
-- Access to OOP
-- Holds your hand way more and provides more libraries and tooling
-
-##### Cons
-
-- slower
-- More reliance on third party code

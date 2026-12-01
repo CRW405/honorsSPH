@@ -98,7 +98,7 @@ class Particles:
 
                     # condition linear smoothing kernel weight 
                     if r < smoothing_radius:
-                        weight = 1.0 - (r / smoothing_radius)
+                        weight = self.smoothing_kernel(r, smoothing_radius)
                         density_sum += mass * weight
 
                 self.densities[i] = density_sum
@@ -147,7 +147,7 @@ class Particles:
                 # update the direction vector to point from the neighbor toward the current particle 
                 if r > 0:
                     away_dir = (self.positions[particle_idx] - neighbor_pos) / r 
-                    weight = max(0.0, 1.0 - (r / smoothing_radius))
+                    weight = max(0.0, self.smoothing_kernel(r, smoothing_radius))
                     pressure_sum += ((pressure_i + pressure_j) * weight) * away_dir
 
             self.pressure_forces[particle_idx] = pressure_sum
@@ -177,6 +177,26 @@ class Particles:
                     self.positions[i] += normal * overlap 
                     self.positions[j] -= normal * overlap 
 
+    '''
+    distance (r) 
+    normalize_distance_ratio (q)
+    check if r >= h 
+
+    '''
+    def smoothing_kernel(self, r, smoothing_radius: float = 20.0):
+        if (r >= smoothing_radius or r < 0):
+            return 0.0
+
+        if (0 <= r < smoothing_radius):
+            q = r / smoothing_radius 
+            return 1.0 - q
+
+    # def test_smoothing_kernel(self, h: float = 20.0):
+    #     test_r = [0.0, 0.25 * h, 0.5 * h, 0.75 * h, 1.5 * h]
+
+    #     for r_val in test_r:
+    #         weight = self.smoothing_kernel(r_val, h)
+    #         print(r_val, weight) 
 
     # Placeholder !!!
     def update(self, dt: float) -> None:
@@ -256,6 +276,8 @@ async def main() -> None:
                1.0)
 
     placeable = Particles(color=GREEN)
+
+    # particles.test_smoothing_kernel()
 
     # main loop
     while not window_should_close():

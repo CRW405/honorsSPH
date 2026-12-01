@@ -10,11 +10,13 @@ class Particles:
         screen_height: int,
         gravity: float,
         particle_radius: float,
+        viscosity: float,
     ) -> None:
         """
         Initialize particle storage buffers and simulation parameters.
-        h - smoothing_radius, neighborhood influence distance
-        g - gravity
+        h  - smoothing_radius, neighborhood influence distance
+        g  - gravity, downward external acceleration
+        mu - viscosity, fluid resistance to velocity differences
         """
         self._capacity = 0
         self._positions = np.empty((0, 2))
@@ -22,6 +24,7 @@ class Particles:
         self._densities = np.empty(0)
         self._pressures = np.empty(0)
         self._pressure_forces = np.empty((0, 2))
+        self._viscosity_forces = np.empty((0, 2))
         self._set_count(0)
 
         self.smoothing_radius = smoothing_radius
@@ -29,6 +32,7 @@ class Particles:
         self.screen_height = screen_height
         self.gravity = gravity
         self.particle_radius = particle_radius
+        self.viscosity = viscosity
 
     def _set_count(self, count: int) -> None:
         """
@@ -45,6 +49,7 @@ class Particles:
         self.densities = self._densities[:count]
         self.pressures = self._pressures[:count]
         self.pressure_forces = self._pressure_forces[:count]
+        self.viscosity_forces = self._viscosity_forces[:count]
 
     def _ensure_capacity(self, required: int) -> None:
         """
@@ -61,17 +66,20 @@ class Particles:
         densities = np.empty(new_capacity)
         pressures = np.empty(new_capacity)
         pressure_forces = np.empty((new_capacity, 2))
+        viscosity_forces = np.empty((new_capacity, 2))
         positions[: self.count] = self.positions
         velocities[: self.count] = self.velocities
         densities[: self.count] = self.densities
         pressures[: self.count] = self.pressures
         pressure_forces[: self.count] = self.pressure_forces
+        viscosity_forces[: self.count] = self.viscosity_forces
 
         self._positions = positions
         self._velocities = velocities
         self._densities = densities
         self._pressures = pressures
         self._pressure_forces = pressure_forces
+        self._viscosity_forces = viscosity_forces
         self._capacity = new_capacity
         self._set_count(self.count)
 
@@ -104,6 +112,7 @@ class Particles:
         self._densities[:count] = densities
         self._pressures[:count] = pressures
         self._pressure_forces[:count] = 0.0
+        self._viscosity_forces[:count] = 0.0
         self._set_count(count)
 
     def add(
@@ -123,7 +132,40 @@ class Particles:
         self._densities[self.count] = 1.0
         self._pressures[self.count] = 0.0
         self._pressure_forces[self.count] = 0.0
+        self._viscosity_forces[self.count] = 0.0
         self._set_count(self.count + 1)
+
+    def add_volume(self, start: np.ndarray, end: np.ndarray) -> None:
+        """
+        Fill the rectangular area between two points with stationary particles.
+        """
+        spacing = self.particle_radius * 2
+        if spacing <= 0.0:
+            raise ValueError("Particle diameter must be positive")
+
+        lower = np.minimum(start, end)
+        upper = np.maximum(start, end)
+        size = upper - lower
+        columns, rows = np.maximum(1, np.floor(size / spacing).astype(int))
+        x_positions = lower[0] + (np.arange(columns) + 0.5) * size[0] / columns
+        y_positions = lower[1] + (np.arange(rows) + 0.5) * size[1] / rows
+        positions = np.stack(np.meshgrid(x_positions, y_positions), axis=-1).reshape(
+            -1, 2
+        )
+        cell_size = size / np.array([columns, rows])
+        positions += np.random.uniform(-0.15, 0.15, positions.shape) * cell_size
+
+        count = len(positions)
+        start_index = self.count
+        end_index = start_index + count
+        self._ensure_capacity(end_index)
+        self._positions[start_index:end_index] = positions
+        self._velocities[start_index:end_index] = 0.0
+        self._densities[start_index:end_index] = 1.0
+        self._pressures[start_index:end_index] = 0.0
+        self._pressure_forces[start_index:end_index] = 0.0
+        self._viscosity_forces[start_index:end_index] = 0.0
+        self._set_count(end_index)
 
     def remove(self, index: int) -> None:
         """
@@ -140,6 +182,9 @@ class Particles:
         self._densities[index:end] = self._densities[index + 1 : self.count]
         self._pressures[index:end] = self._pressures[index + 1 : self.count]
         self._pressure_forces[index:end] = self._pressure_forces[index + 1 : self.count]
+        self._viscosity_forces[index:end] = self._viscosity_forces[
+            index + 1 : self.count
+        ]
         self._set_count(end)
 
     def create_random_particles(self, n: int) -> None:
@@ -252,11 +297,12 @@ class Particles:
         neighbors: tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray] | None = None,
     ) -> None:
         """
-        Compute the force applied from pressure
-        f_i^pressure = sum{(p_i + p_j) * w_ij * (r_i - r_j) / |r_i - r_j|}
+        Compute symmetric pairwise pressure forces using a normalized 2D spiky gradient.
+        grad_W = -(30 / (pi * h^5)) * (h - r)^2 * r_hat
         Derived from symmetric SPH pressure gradient: f_i^pressure = -sum{m_j * ((p_i + p_j) / (2 * rho_j)) * grad_W(r_i - r_j, h)}
         f_i      - pressure force on particle i
         p_i, p_j - pressures of interacting particles
+        rho_i, rho_j - densities of interacting particles
         r_i, r_j - positions of interacting particles
         h        - smoothing radius
         """
@@ -279,14 +325,78 @@ class Particles:
         distances = distances[moving]
 
         if len(first) > 0:
-            weights = 1.0 - (distances / self.smoothing_radius)
+            spiky_grad_mag = (
+                30.0
+                / (np.pi * self.smoothing_radius**5)
+                * (self.smoothing_radius - distances) ** 2
+            )
             direction = deltas / distances[:, np.newaxis]
-            scale = (self.pressures[first] + self.pressures[second]) * weights
-            contributions = scale[:, np.newaxis] * direction
+            safe_rho_first = np.maximum(self.densities[first], 1.0)
+            safe_rho_second = np.maximum(self.densities[second], 1.0)
+
+            avg_pressure_term = 0.5 * (
+                self.pressures[first] / safe_rho_first
+                + self.pressures[second] / safe_rho_second
+            )
+            contributions = (avg_pressure_term * spiky_grad_mag)[
+                :, np.newaxis
+            ] * direction
 
             # Equal and opposite force on each particle in the pair.
             np.add.at(forces, first, contributions)
             np.add.at(forces, second, -contributions)
+
+    def viscosity_force(
+        self,
+        neighbors: tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray] | None = None,
+    ) -> None:
+        """
+        Smooth relative velocities between neighboring particles to model internal friction.
+        f_i^viscosity ~ mu * sum{((v_j - v_i) / rho_j) * (h - r_ij)}
+        Derived from symmetric SPH viscosity Laplacian: f_i^viscosity = mu * sum{m_j * ((v_j - v_i) / rho_j) * laplacian_W(r_i - r_j, h)}
+        f_i      - viscosity force on particle i
+        mu       - viscosity, fluid viscosity coefficient
+        v_i, v_j - velocities of interacting particles
+        rho_j    - density of neighbor particle j
+        h        - smoothing radius
+        """
+        count = len(self.positions)
+        if count == 0:
+            return
+
+        forces = self._viscosity_forces[:count]
+        forces.fill(0.0)
+        if self.viscosity <= 0.0:
+            return
+
+        if neighbors is None:
+            neighbors = self._neighbor_pairs(self.smoothing_radius)
+
+        first, second, _, distances = neighbors
+        if len(first) == 0:
+            return
+
+        # Linear (h - r) weighting keeps the smoothing term non-negative near r = 0.
+        laplacian_weight = self.smoothing_radius - distances
+        vel_diff_first_to_second = self.velocities[second] - self.velocities[first]
+
+        safe_rho_first = np.maximum(self.densities[first], 1.0)
+        safe_rho_second = np.maximum(self.densities[second], 1.0)
+
+        # Equal and opposite smoothing forces using each neighbor's density.
+        force_on_first = (
+            self.viscosity
+            * (laplacian_weight / safe_rho_second)[:, np.newaxis]
+            * vel_diff_first_to_second
+        )
+        force_on_second = (
+            self.viscosity
+            * (laplacian_weight / safe_rho_first)[:, np.newaxis]
+            * (-vel_diff_first_to_second)
+        )
+
+        np.add.at(forces, first, force_on_first)
+        np.add.at(forces, second, force_on_second)
 
     def separate_particles(
         self, min_dist: float | None = None, stiffness: float = 0.5
@@ -335,14 +445,14 @@ class Particles:
 
     def container_collide(self) -> None:
         """
-        Collide with the walls of the sim.
+        Collide with the walls of the sim and apply an approximate normal force.
         """
         half_size = self.particle_radius
 
         # floor collision
         floor = self.positions[:, 1] > self.screen_height - half_size
         self.positions[floor, 1] = self.screen_height - half_size
-        self.velocities[floor, 1] *= -0.5  # bounce
+        self.velocities[floor, 1] *= -0.5
 
         # ceiling collision
         ceiling = self.positions[:, 1] < half_size
@@ -365,23 +475,27 @@ class Particles:
         Derived from momentum / acceleration update: a_i = dv_i / dt = f_i / rho_i
         a_i   - accelerations, total acceleration of particle i
         g     - gravity, downward external acceleration
+        mu    - viscosity, fluid viscosity coefficient
         rho_i - densities, particle density
         dt    - time step size
         """
         if len(self.positions) == 0 or dt <= 0.0:
             return
 
-        # Reuse neighbor pairs across density and pressure force calculations.
+        # Reuse neighbor pairs across density and force calculations.
         neighbors = self._neighbor_pairs(self.smoothing_radius)
         self.density(neighbors=neighbors)
         self.pressure()
         self.pressure_force(neighbors=neighbors)
+        self.viscosity_force(neighbors=neighbors)
 
-        # Single acceleration pass: gravity + pressure acceleration.
+        # Single acceleration pass: gravity + pressure + viscosity accelerations.
         accelerations = np.zeros_like(self.velocities)
         accelerations[:, 1] = self.gravity
         safe_densities = np.maximum(self.densities, 1.0)
-        accelerations += self.pressure_forces / safe_densities[:, np.newaxis]
+        accelerations += (
+            self.pressure_forces + self.viscosity_forces
+        ) / safe_densities[:, np.newaxis]
 
         # Single semi-implicit Euler step.
         self.velocities += accelerations * dt

@@ -53,8 +53,8 @@ A 2D SPH fluid sim for a physics honors contract.
 
 ### TODO
 
-- Implement Viscosity / Fluidity
 - Implement Controls
+- Fix the explosions
 
 ### Stretch
 

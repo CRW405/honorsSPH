@@ -10,11 +10,12 @@ screen_width: int = 500
 screen_height: int = 500
 target_fps: int = 60
 speedup: float = 1.0
-particle_count: int = 2000
-particle_size: int = 5
+particle_count: int = 0
+particle_size: int = 10  # visual and simulated size of the particles
 particle_color: rl.Color = rl.BLUE
-smoothing_radius: float = 20.0
-gravity: float = 9.81 * 10
+smoothing_radius: float = 20.0  # how far to extend the smoothing kernel, eg. how many particles to account for
+gravity: float = 9.81 * 20
+viscosity: float = 0.2
 
 
 async def main() -> None:
@@ -32,19 +33,38 @@ async def main() -> None:
             screen_height=screen_height,
             gravity=gravity,
             particle_radius=particle_size / 2,
+            viscosity=viscosity,
         )
         particles.create_random_particles(particle_count)
 
+        spawn_start: np.ndarray | None = None
+        spawn_end: np.ndarray | None = None
         while not rl.window_should_close():
             dt: float = rl.get_frame_time() * speedup
-            if rl.is_mouse_button_down(rl.MOUSE_BUTTON_LEFT):
-                mouse_pos = np.array([rl.get_mouse_x(), rl.get_mouse_y()])
-                particles.add(mouse_pos, np.zeros(2))
+            mouse_pos = np.array([rl.get_mouse_x(), rl.get_mouse_y()], dtype=float)
+            if rl.is_mouse_button_pressed(rl.MOUSE_BUTTON_LEFT):
+                spawn_start = mouse_pos
+            if spawn_start is not None and rl.is_mouse_button_down(
+                rl.MOUSE_BUTTON_LEFT
+            ):
+                spawn_end = mouse_pos
+            if spawn_start is not None and rl.is_mouse_button_released(
+                rl.MOUSE_BUTTON_LEFT
+            ):
+                particles.add_volume(spawn_start, mouse_pos)
+                spawn_start = None
+                spawn_end = None
             particles.update(dt)
 
             rl.begin_drawing()
             rl.clear_background(rl.WHITE)
             particle_renderer.render(particles.positions)
+            if spawn_start is not None and spawn_end is not None:
+                left, top = np.minimum(spawn_start, spawn_end).astype(int)
+                width, height = np.abs(spawn_end - spawn_start).astype(int)
+                rl.draw_rectangle_lines(
+                    int(left), int(top), int(width), int(height), particle_color
+                )
 
             rl.draw_text(f"Particle Count: {particles.count}", 10, 30, 20, rl.BLACK)
             rl.draw_text(f"FPS: {rl.get_fps()}", 10, 10, 20, rl.BLACK)

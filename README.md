@@ -51,10 +51,14 @@ A 2D SPH fluid sim for a physics honors contract.
 
 ## Notes
 
-## TODO
+### TODO
 
 - Implement Viscosity / Fluidity
 - Implement Controls
+
+### Stretch
+
 - Implement some args for easier testing
-- Draw a volume instead of spawing one particle at a time
+- Draw a volume instead of spawning one particle at a time
+- Props, perhaps throogh box2D?
 

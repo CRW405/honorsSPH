@@ -1,129 +1,174 @@
 import numpy as np
-import pyray as rl
 import scipy as sp
-
-PARTICLE_SIZE: int = 10
-DEFAULT_GRAVITY: float = 9.81 * 10
-
-_particle_texture: rl.Texture2D
-
-
-def create_particle_texture() -> None:
-    global _particle_texture
-    image: rl.Image = rl.gen_image_color(PARTICLE_SIZE, PARTICLE_SIZE, rl.WHITE)
-    _particle_texture = rl.load_texture_from_image(image)
-    rl.unload_image(image)
 
 
 class Particles:
-    positions: np.ndarray
-    velocities: np.ndarray
-    densities: np.ndarray
-    pressures: np.ndarray
-    pressure_forces: np.ndarray
-    color: rl.Color  # We can turn this into some sort of index -> color map later on if we want per particle colors
-    count: int
-    smoothing_radius: float
-
     def __init__(
         self,
-        color: rl.Color = rl.BLUE,
-        smoothing_radius: float = 20.0,
-        screen_width: int = 500,
-        screen_height: int = 500,
-        gravity: float = DEFAULT_GRAVITY,
+        smoothing_radius: float,
+        screen_width: int,
+        screen_height: int,
+        gravity: float,
+        particle_radius: float,
     ) -> None:
+        """
+        Initialize particle storage buffers and simulation parameters.
+        h - smoothing_radius, neighborhood influence distance
+        g - gravity
+        """
         self._capacity = 0
         self._positions = np.empty((0, 2))
         self._velocities = np.empty((0, 2))
+        self._densities = np.empty(0)
+        self._pressures = np.empty(0)
+        self._pressure_forces = np.empty((0, 2))
+        self._set_count(0)
 
-        self.positions = self._positions
-        self.velocities = self._velocities
-        self.densities = np.empty(0)
-        self.pressures = np.empty(0)
-        self.pressure_forces = np.empty((0, 2))
-        self.color = color
-        self.count = 0
         self.smoothing_radius = smoothing_radius
         self.screen_width = screen_width
         self.screen_height = screen_height
         self.gravity = gravity
+        self.particle_radius = particle_radius
+
+    def _set_count(self, count: int) -> None:
+        """
+        Update the active particle count and refresh public array views.
+        """
+        if not 0 <= count <= self._capacity:
+            raise ValueError(
+                f"Particle count {count} exceeds capacity {self._capacity}"
+            )
+
+        self.count = count
+        self.positions = self._positions[:count]
+        self.velocities = self._velocities[:count]
+        self.densities = self._densities[:count]
+        self.pressures = self._pressures[:count]
+        self.pressure_forces = self._pressure_forces[:count]
 
     def _ensure_capacity(self, required: int) -> None:
+        """
+        Grow backing arrays when needed, preserving all active particle data.
+        """
+        if required < 0:
+            raise ValueError("Particle capacity cannot be negative")
         if required <= self._capacity:
             return
 
         new_capacity = max(required, 16, self._capacity * 2)
         positions = np.empty((new_capacity, 2))
         velocities = np.empty((new_capacity, 2))
+        densities = np.empty(new_capacity)
+        pressures = np.empty(new_capacity)
+        pressure_forces = np.empty((new_capacity, 2))
         positions[: self.count] = self.positions
         velocities[: self.count] = self.velocities
+        densities[: self.count] = self.densities
+        pressures[: self.count] = self.pressures
+        pressure_forces[: self.count] = self.pressure_forces
 
         self._positions = positions
         self._velocities = velocities
-        self.positions = positions[: self.count]
-        self.velocities = velocities[: self.count]
+        self._densities = densities
+        self._pressures = pressures
+        self._pressure_forces = pressure_forces
         self._capacity = new_capacity
+        self._set_count(self.count)
+
+    def _initialize_particles(
+        self,
+        positions: np.ndarray,
+        velocities: np.ndarray,
+        densities: np.ndarray,
+        pressures: np.ndarray,
+    ) -> None:
+        """
+        Validate and copy a complete particle state into the backing arrays.
+        r   - position
+        v   - velocity
+        rho - density
+        p   - pressure
+        """
+        count = len(positions)
+        if (
+            positions.shape != (count, 2)
+            or velocities.shape != (count, 2)
+            or densities.shape != (count,)
+            or pressures.shape != (count,)
+        ):
+            raise ValueError("Particle state arrays must have matching shapes")
+
+        self._ensure_capacity(count)
+        self._positions[:count] = positions
+        self._velocities[:count] = velocities
+        self._densities[:count] = densities
+        self._pressures[:count] = pressures
+        self._pressure_forces[:count] = 0.0
+        self._set_count(count)
 
     def add(
         self,
         position: np.ndarray,
         velocity: np.ndarray,
-        density: float,
-        pressure: float,
     ) -> None:
+        """
+        Add a new particle to the system.
+        r - position
+        v - velocity
+        """
         self._ensure_capacity(self.count + 1)
 
         self._positions[self.count] = position
         self._velocities[self.count] = velocity
-        self.count += 1
-
-        # Keep the public arrays as views of only the active particles.
-        self.positions = self._positions[: self.count]
-        self.velocities = self._velocities[: self.count]
-        self.densities = np.append(self.densities, density)
-        self.pressures = np.append(self.pressures, pressure)
-        # Forces are recomputed from scratch on the next update.
-        self.pressure_forces = np.empty((0, 2))
+        self._densities[self.count] = 1.0
+        self._pressures[self.count] = 0.0
+        self._pressure_forces[self.count] = 0.0
+        self._set_count(self.count + 1)
 
     def remove(self, index: int) -> None:
-        self.positions = np.delete(self.positions, index, axis=0)
-        self.velocities = np.delete(self.velocities, index, axis=0)
-        self.densities = np.delete(self.densities, index)
-        self.pressures = np.delete(self.pressures, index)
-        self.pressure_forces = np.empty((0, 2))
-        self.count -= 1
+        """
+        Remove a particle from the system.
+        """
+        if index < 0:
+            index += self.count
+        if not 0 <= index < self.count:
+            raise IndexError("Particle index out of range")
 
-        self._positions = self.positions
-        self._velocities = self.velocities
-        self._capacity = self.count
+        end = self.count - 1
+        self._positions[index:end] = self._positions[index + 1 : self.count]
+        self._velocities[index:end] = self._velocities[index + 1 : self.count]
+        self._densities[index:end] = self._densities[index + 1 : self.count]
+        self._pressures[index:end] = self._pressures[index + 1 : self.count]
+        self._pressure_forces[index:end] = self._pressure_forces[index + 1 : self.count]
+        self._set_count(end)
 
-    def create_random_particles(self, amount: int) -> None:
-        self.positions = np.random.rand(amount, 2) * np.array(
+    def create_random_particles(self, n: int) -> None:
+        """
+        Create n particles at randomized positions.
+        """
+        if n < 0:
+            raise ValueError("Particle amount cannot be negative")
+
+        positions = np.random.rand(n, 2) * np.array(
             [self.screen_width, self.screen_height]
         )
-        self.velocities = np.random.rand(amount, 2) * 50 - 25
-        self.densities = np.zeros(amount)
-        self.pressures = np.zeros(amount)
-        self.pressure_forces = np.empty((0, 2))
-        self.count = amount
-
-        self._positions = self.positions
-        self._velocities = self.velocities
-        self._capacity = amount
-
-    def render_textures(self) -> None:
-        draw_texture = rl.draw_texture
-        texture = _particle_texture
-        color = self.color
-        half_size = PARTICLE_SIZE / 2
-
-        for x, y in self.positions:
-            draw_texture(texture, int(x - half_size), int(y - half_size), color)
+        velocities = np.random.rand(n, 2) * 50 - 25
+        self._initialize_particles(
+            positions,
+            velocities,
+            np.zeros(n),
+            np.zeros(n),
+        )
 
     def _neighbor_pairs(
         self, radius: float
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        """
+        Return pairs closer than radius, with their indices, offsets, and distances.
+        r_ij - deltas, vector offset r_i - r_j between interacting particles
+        d_ij - distances, separation between particle i and j
+        h    - radius, maximum interaction distance
+        """
         if len(self.positions) < 2:
             empty_indices = np.empty(0, dtype=np.intp)
             return (
@@ -159,9 +204,18 @@ class Particles:
         mass: float = 1.0,
         neighbors: tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray] | None = None,
     ) -> None:
+        """
+        Compute the density of a particle from its neighbors.
+        w_ij = m(1 - r_ij / h)
+        Derived from SPH density sum: rho_s(r_i) = sum{m_j * W(r_i - r_j, h)}
+        i, j - particle
+        r    - position
+        h    - smoothing radius
+        m    - mass
+        W    - kernel that weighs particles by distance within radius h
+        """
         count = len(self.positions)
         if count == 0:
-            self.densities = np.empty(0)
             return
 
         if neighbors is None:
@@ -176,33 +230,45 @@ class Particles:
             densities += np.bincount(first, weights=weights, minlength=count)
             densities += np.bincount(second, weights=weights, minlength=count)
 
-        self.densities = densities
-
-    """
-    p = k * (rho_{i} - rho{0}) 
-    where k is the stiffness constant / imcompressable the fluid is 
-    rho_{i} = self.densities
-    rho_{0} = inital density
-    """
+        self._densities[:count] = densities
 
     def pressure(self, rho_initial: float = 30.0, k: float = 200.0) -> None:
-        self.pressures = k * (self.densities - rho_initial)
-        # clamp negative pressure to 0 since fluids don't pull
-        np.maximum(self.pressures, 0.0, out=self.pressures)
+        """
+        Compute pressure from density.
+        Ideal gas state equation: p = k * (rho - rho_0)
+        p     - pressure, outward push from density excess
+        rho   - density, current particle density
+        rho_0 - rho_initial, rest density baseline
+        k     - stiffness/gas constant scaling pressure response
+        """
+        count = len(self.positions)
+        np.subtract(self.densities, rho_initial, out=self._pressures[:count])
+        self._pressures[:count] *= k
+        # Clamp negative pressure to 0 since fluids don't pull.
+        np.maximum(self._pressures[:count], 0.0, out=self._pressures[:count])
 
     def pressure_force(
         self,
         neighbors: tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray] | None = None,
     ) -> None:
+        """
+        Compute the force applied from pressure
+        f_i^pressure = sum{(p_i + p_j) * w_ij * (r_i - r_j) / |r_i - r_j|}
+        Derived from symmetric SPH pressure gradient: f_i^pressure = -sum{m_j * ((p_i + p_j) / (2 * rho_j)) * grad_W(r_i - r_j, h)}
+        f_i      - pressure force on particle i
+        p_i, p_j - pressures of interacting particles
+        r_i, r_j - positions of interacting particles
+        h        - smoothing radius
+        """
         count = len(self.positions)
         if count == 0:
-            self.pressure_forces = np.empty((0, 2))
             return
 
         if neighbors is None:
             neighbors = self._neighbor_pairs(self.smoothing_radius)
 
-        forces = np.zeros((count, 2))
+        forces = self._pressure_forces[:count]
+        forces.fill(0.0)
         first, second, deltas, distances = neighbors
 
         # Skip coincident particles, matching the old r > 0 check.
@@ -222,20 +288,20 @@ class Particles:
             np.add.at(forces, first, contributions)
             np.add.at(forces, second, -contributions)
 
-        self.pressure_forces = forces
-
-    """
-    change in x positions' 
-    distance formula \\sqrt{(x_i - x_j)^2 - (y_i - y_j)^2} 
-    to get the unit normal vector (change of x / distance) to update the positons of the particles so that they stick together
-    """
-
     def separate_particles(
-        self, min_dist: float = float(PARTICLE_SIZE), stiffness: float = 0.5
+        self, min_dist: float | None = None, stiffness: float = 0.5
     ) -> None:
+        """
+        Push overlapping particles apart and damp approaching relative velocity.
+        n_ij  - unit normal vector along separation axis
+        v_rel - relative velocity v_i - v_j between colliding particles
+        """
         count = len(self.positions)
         if count < 2:
             return
+
+        if min_dist is None:
+            min_dist = self.particle_radius * 2
 
         neighbors = self._neighbor_pairs(min_dist)
         first, second, deltas, distances = neighbors
@@ -257,8 +323,21 @@ class Particles:
         np.add.at(self.positions, first, displacement)
         np.add.at(self.positions, second, -displacement)
 
+        relative_velocity = self.velocities[first] - self.velocities[second]
+        approaching_speed = np.sum(relative_velocity * normal, axis=1)
+        approaching = approaching_speed < 0.0
+        if np.any(approaching):
+            impulse = (
+                -0.5 * approaching_speed[approaching, np.newaxis] * normal[approaching]
+            )
+            np.add.at(self.velocities, first[approaching], impulse)
+            np.add.at(self.velocities, second[approaching], -impulse)
+
     def container_collide(self) -> None:
-        half_size = PARTICLE_SIZE / 2
+        """
+        Collide with the walls of the sim.
+        """
+        half_size = self.particle_radius
 
         # floor collision
         floor = self.positions[:, 1] > self.screen_height - half_size
@@ -281,26 +360,32 @@ class Particles:
         self.velocities[left, 0] *= -0.5
 
     def update(self, dt: float) -> None:
-        if len(self.positions) == 0:
+        """
+        Advance density, pressure, forces, velocities, and positions by one step.
+        Derived from momentum / acceleration update: a_i = dv_i / dt = f_i / rho_i
+        a_i   - accelerations, total acceleration of particle i
+        g     - gravity, downward external acceleration
+        rho_i - densities, particle density
+        dt    - time step size
+        """
+        if len(self.positions) == 0 or dt <= 0.0:
             return
 
-        # Both density and pressure forces use the same neighbor list.
+        # Reuse neighbor pairs across density and pressure force calculations.
         neighbors = self._neighbor_pairs(self.smoothing_radius)
         self.density(neighbors=neighbors)
         self.pressure()
         self.pressure_force(neighbors=neighbors)
 
-        self.velocities[:, 1] += self.gravity * dt
-        self.positions += self.velocities * dt
-
+        # Single acceleration pass: gravity + pressure acceleration.
         accelerations = np.zeros_like(self.velocities)
         accelerations[:, 1] = self.gravity
         safe_densities = np.maximum(self.densities, 1.0)
         accelerations += self.pressure_forces / safe_densities[:, np.newaxis]
 
+        # Single semi-implicit Euler step.
         self.velocities += accelerations * dt
         self.positions += self.velocities * dt
 
-        self.separate_particles(min_dist=float(PARTICLE_SIZE))
-
+        self.separate_particles()
         self.container_collide()

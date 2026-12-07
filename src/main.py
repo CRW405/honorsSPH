@@ -8,13 +8,9 @@ from typing import *
 screen_width: int = 500
 screen_height: int = 500
 
-<<<<<<< HEAD
-g: float = 9.81
-=======
 # Fluid behavior will change based off density, fluidity, and velocity
 # g: float = (2 * screen_height) / 0.8**2
 g: float = 9.81 * 10
->>>>>>> origin/main
 p_size: int = 10
 
 p_texture: Texture2D
@@ -37,19 +33,13 @@ class Particles:
     pressures: np.ndarray
     color: Color # We can turn this into some sort of index -> color map later on if we want per particle colors
 
-<<<<<<< HEAD
-=======
     # initialize empty arrays for position, velocity, density, pressure, and color
->>>>>>> origin/main
     def __init__(self, color:Color=BLUE) -> None:
         self.positions = np.empty((0, 2))
         self.velocities = np.empty((0, 2))
         self.densities = np.empty(0)
         self.pressures = np.empty(0)
-<<<<<<< HEAD
-=======
         self.pressure_forces = np.empty((0, 2))
->>>>>>> origin/main
         self.color = color
 
     def add(self, position: np.ndarray, velocity: np.ndarray, density: float, pressure: float) -> None:
@@ -83,10 +73,6 @@ class Particles:
                              0.0,
                              self.color)
 
-<<<<<<< HEAD
-    # Placeholder !!!
-    def update(self, dt: float) -> None:
-=======
     # Density calculations made here
     def density(self, smoothing_radius: float, mass: float = 1.0) -> None:
             # deal with empty particle system 
@@ -205,13 +191,10 @@ class Particles:
         # calculate forces from particles' neighbors
         self.pressure_force(smoothing_radius = 20.0)
 
->>>>>>> origin/main
         self.velocities[:, 1] += g * dt
 
         self.positions += self.velocities * dt
 
-<<<<<<< HEAD
-=======
         accelerations = np.zeros_like(self.velocities)
         accelerations[:, 1] = g
 
@@ -226,7 +209,6 @@ class Particles:
 
         self.separate_particles(min_dist=float(p_size))
 
->>>>>>> origin/main
         # floor collision
         floor = self.positions[:, 1] > screen_height - p_size / 2
         self.positions[floor, 1] = screen_height - p_size / 2
@@ -247,18 +229,11 @@ class Particles:
         self.positions[left, 0] = p_size / 2
         self.velocities[left, 0] *= -0.5
 
-<<<<<<< HEAD
-def spawn(particle_system: Particles, position: np.ndarray, velocity: np.ndarray, density: float, pressure: float) -> None:
-    particle_system.add(position, velocity, density, pressure)
-
-target_fps: int = 0
-=======
 
 def spawn(particle_system: Particles, position: np.ndarray, velocity: np.ndarray, density: float, pressure: float) -> None:
     particle_system.add(position, velocity, density, pressure)
 
 target_fps: int = 60
->>>>>>> origin/main
 speedup:float = 1.0
 
 async def main() -> None:
@@ -270,11 +245,7 @@ async def main() -> None:
     create_particle_texture()
 
     # In the final version, we will obviously only have one particle system, this is for testing
-<<<<<<< HEAD
-    random_partcle_amount: int = 1000
-=======
     random_partcle_amount: int = 50
->>>>>>> origin/main
     particles = Particles(color=BLUE)
     particles.create_random_particles(random_partcle_amount)
 
@@ -293,21 +264,13 @@ async def main() -> None:
         clear_background(WHITE)
 
         # this is where we do real work
-<<<<<<< HEAD
-        draw_text("Hello World", 200, 200, 20, BLACK)
-=======
         draw_text("", 200, 200, 20, BLACK)
->>>>>>> origin/main
         particles.update(dt)
         particles.render_textures()
         single.update(dt)
         single.render_textures()
 
-<<<<<<< HEAD
-        if is_mouse_button_down(0):  # Left mouse button index in raylib
-=======
         if is_mouse_button_down(MOUSE_BUTTON_LEFT):
->>>>>>> origin/main
             mouse_pos = np.array([get_mouse_x(), get_mouse_y()])
             spawn(placeable, mouse_pos, np.array([0.0, 0.0]), 1.0, 1.0)
         placeable.update(dt)

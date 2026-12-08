@@ -485,7 +485,7 @@ class Particles:
         """
         if len(self.positions) == 0 or dt <= 0.0:
             return
-        dt = min(dt, 1.0 / 60.0)
+        # dt = min(dt, 1.0 / 60.0)
 
         neighbors = self._neighbor_pairs(self.smoothing_radius)
         self.density(neighbors=neighbors)

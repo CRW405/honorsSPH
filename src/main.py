@@ -19,6 +19,7 @@ viscosity: float = 0.2
 
 
 async def main() -> None:
+    rl.set_config_flags(rl.FLAG_WINDOW_RESIZABLE | rl.FLAG_WINDOW_HIGHDPI)
     rl.init_window(screen_width, screen_height, "Honors SPH Fluid Sim")
     rl.set_window_size(screen_width, screen_height)
     rl.set_target_fps(target_fps)
@@ -39,9 +40,43 @@ async def main() -> None:
 
         spawn_start: np.ndarray | None = None
         spawn_end: np.ndarray | None = None
+        delete_start: np.ndarray | None = None
+        delete_end: np.ndarray | None = None
+        previous_mouse_pos: np.ndarray | None = None
         while not rl.window_should_close():
-            dt: float = min(rl.get_frame_time() * speedup, 1.0 / 60.0) 
-            mouse_pos = np.array([rl.get_mouse_x(), rl.get_mouse_y()], dtype=float)
+            particles.screen_width = rl.get_screen_width()
+            particles.screen_height = rl.get_screen_height()
+            dt: float = rl.get_frame_time() * speedup
+            mouse_scale = rl.get_window_scale_dpi()
+            mouse_pos = np.array(
+                [
+                    rl.get_mouse_x() * mouse_scale.x,
+                    rl.get_mouse_y() * mouse_scale.y,
+                ],
+                dtype=float,
+            )
+            right_down = rl.is_mouse_button_down(rl.MOUSE_BUTTON_RIGHT)
+            right_released = rl.is_mouse_button_released(rl.MOUSE_BUTTON_RIGHT)
+            if rl.is_mouse_button_pressed(rl.MOUSE_BUTTON_RIGHT):
+                delete_start = mouse_pos
+                delete_end = mouse_pos
+            if delete_start is not None and right_down:
+                delete_end = mouse_pos
+            if delete_start is not None and right_released:
+                particles.remove_volume(delete_start, mouse_pos)
+                delete_start = None
+                delete_end = None
+            if (
+                previous_mouse_pos is not None
+                and not right_down
+                and not right_released
+                and delete_start is None
+            ):
+                particles.push_from_cursor(
+                    mouse_pos, mouse_pos - previous_mouse_pos
+                )
+            previous_mouse_pos = mouse_pos
+
             if rl.is_mouse_button_pressed(rl.MOUSE_BUTTON_LEFT):
                 spawn_start = mouse_pos
             if spawn_start is not None and rl.is_mouse_button_down(
@@ -64,6 +99,12 @@ async def main() -> None:
                 width, height = np.abs(spawn_end - spawn_start).astype(int)
                 rl.draw_rectangle_lines(
                     int(left), int(top), int(width), int(height), particle_color
+                )
+            if delete_start is not None and delete_end is not None:
+                left, top = np.minimum(delete_start, delete_end).astype(int)
+                width, height = np.abs(delete_end - delete_start).astype(int)
+                rl.draw_rectangle_lines(
+                    int(left), int(top), int(width), int(height), rl.RED
                 )
 
             rl.draw_text(f"Particle Count: {particles.count}", 10, 30, 20, rl.BLACK)

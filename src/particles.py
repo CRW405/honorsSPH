@@ -253,6 +253,12 @@ class Particles:
         """
         Compute the density of a particle from its neighbors.
         w_ij = m(1 - r_ij / h)
+        Derived from SPH density sum: rho_s(r_i) = sum{m_j * W(r_i - r_j, h)}
+        i, j - particle
+        r    - position
+        h    - smoothing radius
+        m    - mass
+        W    - kernel that weighs particles by distance within radius h
         """
         count = len(self.positions)
         if count == 0:
@@ -275,6 +281,10 @@ class Particles:
         """
         Compute pressure from density.
         Ideal gas state equation: p = k * (rho - rho_0)
+        p     - pressure, outward push from density excess
+        rho   - density, current particle density
+        rho_0 - rho_initial, rest density baseline
+        k     - stiffness/gas constant scaling pressure response
         """
         count = len(self.positions)
         np.subtract(self.densities, rho_initial, out=self._pressures[:count])
@@ -287,6 +297,13 @@ class Particles:
     ) -> None:
         """
         Compute symmetric pairwise pressure forces using a normalized 2D spiky gradient.
+        grad_W = -(30 / (pi * h^5)) * (h - r)^2 * r_hat
+        Derived from symmetric SPH pressure gradient: f_i^pressure = -sum{m_j * ((p_i + p_j) / (2 * rho_j)) * grad_W(r_i - r_j, h)}
+        f_i      - pressure force on particle i
+        p_i, p_j - pressures of interacting particles
+        rho_i, rho_j - densities of interacting particles
+        r_i, r_j - positions of interacting particles
+        h        - smoothing radius
         """
         count = len(self.positions)
         if count == 0:
@@ -332,6 +349,13 @@ class Particles:
     ) -> None:
         """
         Smooth relative velocities between neighboring particles to model internal friction.
+        f_i^viscosity ~ mu * sum{((v_j - v_i) / rho_j) * (h - r_ij)}
+        Derived from symmetric SPH viscosity Laplacian: f_i^viscosity = mu * sum{m_j * ((v_j - v_i) / rho_j) * laplacian_W(r_i - r_j, h)}
+        f_i      - viscosity force on particle i
+        mu       - viscosity, fluid viscosity coefficient
+        v_i, v_j - velocities of interacting particles
+        rho_j    - density of neighbor particle j
+        h        - smoothing radius
         """
         count = len(self.positions)
         if count == 0:
@@ -384,7 +408,9 @@ class Particles:
         impulse_damping: float = 0.25,
     ) -> None:
         """
-        Push overlapping particles apart and gently damp approaching relative velocity.
+        Push overlapping particles apart and damp approaching relative velocity.
+        n_ij  - unit normal vector along separation axis
+        v_rel - relative velocity v_i - v_j between colliding particles
         """
         count = len(self.positions)
         if count < 2:
@@ -450,6 +476,12 @@ class Particles:
     def update(self, dt: float) -> None:
         """
         Advance density, pressure, forces, velocities, and positions by one step.
+        Derived from momentum / acceleration update: a_i = dv_i / dt = f_i / rho_i
+        a_i   - accelerations, total acceleration of particle i
+        g     - gravity, downward external acceleration
+        mu    - viscosity, fluid viscosity coefficient
+        rho_i - densities, particle density
+        dt    - time step size
         """
         if len(self.positions) == 0 or dt <= 0.0:
             return

@@ -40,7 +40,7 @@ async def main() -> None:
         spawn_start: np.ndarray | None = None
         spawn_end: np.ndarray | None = None
         while not rl.window_should_close():
-            dt: float = rl.get_frame_time() * speedup
+            dt: float = min(rl.get_frame_time() * speedup, 1.0 / 60.0) 
             mouse_pos = np.array([rl.get_mouse_x(), rl.get_mouse_y()], dtype=float)
             if rl.is_mouse_button_pressed(rl.MOUSE_BUTTON_LEFT):
                 spawn_start = mouse_pos

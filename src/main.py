@@ -7,6 +7,8 @@ from particles import Particles
 from renderer import ParticleRenderer
 
 screen_width: int = 500
+panel_width: int = 260 #side panel width for UI
+window_width: int = 760 #full panel width with UI included
 screen_height: int = 500
 target_fps: int = 60
 speedup: float = 1.0
@@ -16,13 +18,16 @@ particle_color: rl.Color = rl.BLUE
 smoothing_radius: float = 20.0  # how far to extend the smoothing kernel, eg. how many particles to account for
 gravity: float = 9.81 * 20
 viscosity: float = 0.2
-
+viscosity_slider_x = 625  # initial position of the viscosity slider handle
+ 
 
 async def main() -> None:
+    global viscosity_slider_x
     rl.set_config_flags(rl.FLAG_WINDOW_RESIZABLE | rl.FLAG_WINDOW_HIGHDPI)
     rl.init_window(screen_width, screen_height, "Honors SPH Fluid Sim")
-    rl.set_window_size(screen_width, screen_height)
+    rl.set_window_size(window_width, screen_height)
     rl.set_target_fps(target_fps)
+
 
     particle_renderer: ParticleRenderer | None = None
     try:
@@ -93,6 +98,18 @@ async def main() -> None:
 
             rl.begin_drawing()
             rl.clear_background(rl.WHITE)
+            rl.draw_text("Fluid Controls", 515, 20, 20, rl.BLACK) #rl draw_text to set fluid controls UI panel title, font size, coordinates and text color
+            rl.draw_rectangle(515,100,220,8,rl.GRAY) #drawing out rectangle slider size
+            rl.draw_circle(viscosity_slider_x, 104, 8, rl.BLUE) #viscosity slider handle
+            mouse_position = rl.get_mouse_position() #mouse current position
+
+            viscosity_handle_hovered = (
+                abs(mouse_position.x - viscosity_slider_x) < 12
+                and abs(mouse_position.y - 104) < 12
+            )
+            if viscosity_handle_hovered and rl.is_mouse_button_down(rl.MOUSE_BUTTON_LEFT):
+                viscosity_slider_x = max(523, min(727, int(mouse_position.x)))
+
             particle_renderer.render(particles.positions)
             if spawn_start is not None and spawn_end is not None:
                 left, top = np.minimum(spawn_start, spawn_end).astype(int)

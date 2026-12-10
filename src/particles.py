@@ -553,7 +553,7 @@ class Particles:
         left_outward = left & (self.velocities[:, 0] < 0.0)
         self.velocities[left_outward, 0] *= -0.5
 
-    def update(self, dt: float) -> None:
+    def update(self, dt: float, rho_initial: float = 8.0) -> None:
         """
         Advance density, pressure, forces, velocities, and positions by one step.
         a_i = (0, g) + (F_i^pressure + F_i^viscosity) / max(rho_i, 1)
@@ -570,7 +570,7 @@ class Particles:
 
         neighbors = self._neighbor_pairs(self.smoothing_radius)
         self.density(neighbors=neighbors)
-        self.pressure()
+        self.pressure(rho_initial=rho_initial)
         self.pressure_force(neighbors=neighbors)
         self.viscosity_force(neighbors=neighbors)
 

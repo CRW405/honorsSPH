@@ -20,7 +20,7 @@ gravity: float = 9.81 * 20
 viscosity: float = 0.2
 viscosity_slider_x = 625  # initial position of the viscosity slider handle
 density_slider_x = 625 #setting slider to middle of track
-rest_density: float = 8.0
+rest_density: float = 8.0 
 
 async def main() -> None:
     global viscosity_slider_x, viscosity
@@ -109,25 +109,25 @@ async def main() -> None:
             rl.draw_circle(viscosity_slider_x, 104, 8, rl.BLUE) #viscosity slider handle
             mouse_position = rl.get_mouse_position() #mouse current position
 
-            rl.draw_text("Density", 515, 165, 16, rl.BLACK)
-            rl.draw_rectangle(515, 190, 220, 8, rl.GRAY)
-            rl.draw_circle(density_slider_x, 194, 8, rl.GREEN)
+            rl.draw_text("Density", 515, 165, 16, rl.BLACK) #density slider title
+            rl.draw_rectangle(515, 190, 220, 8, rl.GRAY) #viscosity slider gray track
+            rl.draw_circle(density_slider_x, 194, 8, rl.GREEN) # green slider circle
 
-            density_handle_hovered = (
+            density_handle_hovered = ( #hovering sensor to check if the mouse is close enough to the slider track
                 abs(mouse_position.x - density_slider_x) < 12
                 and abs(mouse_position.y - 194) < 12
             )
 
-            viscosity_handle_hovered = (
+            viscosity_handle_hovered = ( #hovering sensor to check if the mouse is close enough to the slider track
                 abs(mouse_position.x - viscosity_slider_x) < 12
                 and abs(mouse_position.y - 104) < 12
             )
-            if viscosity_handle_hovered and rl.is_mouse_button_down(rl.MOUSE_BUTTON_LEFT):
+            if viscosity_handle_hovered and rl.is_mouse_button_down(rl.MOUSE_BUTTON_LEFT): #viscosity slider controls
                 viscosity_slider_x = max(523, min(727, int(mouse_position.x)))
                 viscosity = (viscosity_slider_x - 523) / (727 - 523) * 2.0
                 particles.viscosity = viscosity
 
-            if density_handle_hovered and rl.is_mouse_button_down(rl.MOUSE_BUTTON_LEFT):
+            if density_handle_hovered and rl.is_mouse_button_down(rl.MOUSE_BUTTON_LEFT): #density slider controls
                 density_slider_x = max(523, min(727, int(mouse_position.x)))
                 rest_density = 1.0 + (density_slider_x - 523) / (727 - 523) * 19.0
 

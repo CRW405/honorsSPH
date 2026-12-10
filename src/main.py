@@ -19,10 +19,12 @@ smoothing_radius: float = 20.0  # how far to extend the smoothing kernel, eg. ho
 gravity: float = 9.81 * 20
 viscosity: float = 0.2
 viscosity_slider_x = 625  # initial position of the viscosity slider handle
- 
+density_slider_x = 625 #setting slider to middle of track
+rest_density: float = 8.0
 
 async def main() -> None:
-    global viscosity_slider_x
+    global viscosity_slider_x, viscosity
+    global density_slider_x, smoothing_radius, rest_density
     rl.set_config_flags(rl.FLAG_WINDOW_RESIZABLE | rl.FLAG_WINDOW_HIGHDPI)
     rl.init_window(screen_width, screen_height, "Honors SPH Fluid Sim")
     rl.set_window_size(window_width, screen_height)
@@ -82,7 +84,10 @@ async def main() -> None:
                 )
             previous_mouse_pos = mouse_pos
 
-            if rl.is_mouse_button_pressed(rl.MOUSE_BUTTON_LEFT):
+            if (
+                rl.is_mouse_button_pressed(rl.MOUSE_BUTTON_LEFT)
+                and mouse_pos[0] < screen_width
+                ):
                 spawn_start = mouse_pos
             if spawn_start is not None and rl.is_mouse_button_down(
                 rl.MOUSE_BUTTON_LEFT
@@ -94,14 +99,24 @@ async def main() -> None:
                 particles.add_volume(spawn_start, mouse_pos)
                 spawn_start = None
                 spawn_end = None
-            particles.update(dt)
+            particles.update(dt, rho_initial=rest_density)
 
             rl.begin_drawing()
             rl.clear_background(rl.WHITE)
             rl.draw_text("Fluid Controls", 515, 20, 20, rl.BLACK) #rl draw_text to set fluid controls UI panel title, font size, coordinates and text color
+            rl.draw_text("Viscosity", 515, 75, 16, rl.BLACK) #rl draw_text for viscosity slider title
             rl.draw_rectangle(515,100,220,8,rl.GRAY) #drawing out rectangle slider size
             rl.draw_circle(viscosity_slider_x, 104, 8, rl.BLUE) #viscosity slider handle
             mouse_position = rl.get_mouse_position() #mouse current position
+
+            rl.draw_text("Density", 515, 165, 16, rl.BLACK)
+            rl.draw_rectangle(515, 190, 220, 8, rl.GRAY)
+            rl.draw_circle(density_slider_x, 194, 8, rl.GREEN)
+
+            density_handle_hovered = (
+                abs(mouse_position.x - density_slider_x) < 12
+                and abs(mouse_position.y - 194) < 12
+            )
 
             viscosity_handle_hovered = (
                 abs(mouse_position.x - viscosity_slider_x) < 12
@@ -109,6 +124,12 @@ async def main() -> None:
             )
             if viscosity_handle_hovered and rl.is_mouse_button_down(rl.MOUSE_BUTTON_LEFT):
                 viscosity_slider_x = max(523, min(727, int(mouse_position.x)))
+                viscosity = (viscosity_slider_x - 523) / (727 - 523) * 2.0
+                particles.viscosity = viscosity
+
+            if density_handle_hovered and rl.is_mouse_button_down(rl.MOUSE_BUTTON_LEFT):
+                density_slider_x = max(523, min(727, int(mouse_position.x)))
+                rest_density = 1.0 + (density_slider_x - 523) / (727 - 523) * 19.0
 
             particle_renderer.render(particles.positions)
             if spawn_start is not None and spawn_end is not None:

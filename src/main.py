@@ -21,10 +21,13 @@ viscosity: float = 0.2
 viscosity_slider_x = 625  # initial position of the viscosity slider handle
 density_slider_x = 625 #setting slider to middle of track
 rest_density: float = 8.0 
+dragging_viscosity = False
+dragging_density = False
 
 async def main() -> None:
     global viscosity_slider_x, viscosity
     global density_slider_x, smoothing_radius, rest_density
+    global dragging_viscosity, dragging_density
     rl.set_config_flags(rl.FLAG_WINDOW_RESIZABLE | rl.FLAG_WINDOW_HIGHDPI)
     rl.init_window(screen_width, screen_height, "Honors SPH Fluid Sim")
     rl.set_window_size(window_width, screen_height)
@@ -122,15 +125,28 @@ async def main() -> None:
                 abs(mouse_position.x - viscosity_slider_x) < 12
                 and abs(mouse_position.y - 104) < 12
             )
-            if viscosity_handle_hovered and rl.is_mouse_button_down(rl.MOUSE_BUTTON_LEFT): #viscosity slider controls
+            # Start dragging
+            if rl.is_mouse_button_pressed(rl.MOUSE_BUTTON_LEFT):
+              if viscosity_handle_hovered:
+                dragging_viscosity = True
+            elif density_handle_hovered:
+                 dragging_density = True
+
+        # Update viscosity slider while dragging
+            if dragging_viscosity and rl.is_mouse_button_down(rl.MOUSE_BUTTON_LEFT):
                 viscosity_slider_x = max(523, min(727, int(mouse_position.x)))
                 viscosity = (viscosity_slider_x - 523) / (727 - 523) * 2.0
                 particles.viscosity = viscosity
 
-            if density_handle_hovered and rl.is_mouse_button_down(rl.MOUSE_BUTTON_LEFT): #density slider controls
+        # Update density slider while dragging
+            if dragging_density and rl.is_mouse_button_down(rl.MOUSE_BUTTON_LEFT):
                 density_slider_x = max(523, min(727, int(mouse_position.x)))
                 rest_density = 1.0 + (density_slider_x - 523) / (727 - 523) * 19.0
 
+# Stop dragging when mouse is released
+            if rl.is_mouse_button_released(rl.MOUSE_BUTTON_LEFT):
+                dragging_viscosity = False
+                dragging_density = False
             particle_renderer.render(particles.positions)
             if spawn_start is not None and spawn_end is not None:
                 left, top = np.minimum(spawn_start, spawn_end).astype(int)

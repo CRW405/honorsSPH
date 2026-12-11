@@ -11,6 +11,7 @@ class Particles:
         gravity: float,
         particle_radius: float,
         viscosity: float,
+        rho_initial: float = 8.0,
         max_speed: float = 400.0,
     ) -> None:
         """
@@ -35,6 +36,7 @@ class Particles:
         self.particle_radius = particle_radius
         self.viscosity = viscosity
         self.max_speed = max_speed
+        self.rho_initial = rho_initial
 
     def _set_count(self, count: int) -> None:
         """
@@ -566,13 +568,13 @@ class Particles:
         """
         if len(self.positions) == 0 or dt <= 0.0:
             return
-        # dt = min(dt, 1.0 / 60.0)
+        dt = min(dt, 1.0 / 60.0)
 
         neighbors = self._neighbor_pairs(self.smoothing_radius)
-        self.density(neighbors=neighbors)
-        self.pressure()
-        self.pressure_force(neighbors=neighbors)
-        self.viscosity_force(neighbors=neighbors)
+        self.density(neighbors = neighbors)
+        self.pressure(rho_initial = self.rho_initial)
+        self.pressure_force(neighbors = neighbors)
+        self.viscosity_force(neighbors = neighbors)
 
         accelerations = np.zeros_like(self.velocities)
         accelerations[:, 1] = self.gravity

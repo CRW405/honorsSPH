@@ -18,6 +18,10 @@ gravity: float = 9.81 * 20
 viscosity: float = 0.2
 
 
+def _clamp(val: float, low: float, high: float) -> float:
+    return max(low, min(high, val))
+
+
 async def main() -> None:
     rl.set_config_flags(rl.FLAG_WINDOW_RESIZABLE | rl.FLAG_WINDOW_HIGHDPI)
     rl.init_window(screen_width, screen_height, "Honors SPH Fluid Sim")
@@ -25,6 +29,7 @@ async def main() -> None:
     rl.set_target_fps(target_fps)
 
     particle_renderer: ParticleRenderer | None = None
+
     try:
         particle_renderer = ParticleRenderer(particle_size, particle_color)
 
@@ -38,23 +43,74 @@ async def main() -> None:
         )
         particles.create_random_particles(particle_count)
 
+        current_rho_initial: float = particles.rho_initial
+        current_speedup: float = speedup
+        current_viscosity: float = viscosity
+        selected_param: int = 1  # 1: Density, 2: Speed, 3: Fluidity
+
         spawn_start: np.ndarray | None = None
         spawn_end: np.ndarray | None = None
         delete_start: np.ndarray | None = None
         delete_end: np.ndarray | None = None
         previous_mouse_pos: np.ndarray | None = None
+
         while not rl.window_should_close():
-            particles.screen_width = rl.get_screen_width()
-            particles.screen_height = rl.get_screen_height()
-            dt: float = rl.get_frame_time() * speedup
-            mouse_scale = rl.get_window_scale_dpi()
+            scale = rl.get_window_scale_dpi()
+            scale_x = scale.x if scale.x > 0.0 else 1.0
+            scale_y = scale.y if scale.y > 0.0 else 1.0
+
+            raw_w = float(rl.get_screen_width())
+            raw_h = float(rl.get_screen_height())
+            particles.screen_width = int(raw_w)
+            particles.screen_height = int(raw_h)
+
+            if rl.is_key_pressed(rl.KEY_ONE):
+                selected_param = 1
+            elif rl.is_key_pressed(rl.KEY_TWO):
+                selected_param = 2
+            elif rl.is_key_pressed(rl.KEY_THREE):
+                selected_param = 3
+            elif rl.is_key_pressed(rl.KEY_TAB):
+                selected_param = (selected_param % 3) + 1
+
+            if rl.is_key_pressed(rl.KEY_R):
+                current_rho_initial = 8.0
+                current_speedup = speedup
+                current_viscosity = viscosity
+
+            delta_dir = 0.0
+            if rl.is_key_down(rl.KEY_RIGHT):
+                delta_dir += 1.0
+            if rl.is_key_down(rl.KEY_LEFT):
+                delta_dir -= 1.0
+
+            if delta_dir != 0.0:
+                if selected_param == 1:
+                    current_rho_initial = _clamp(
+                        current_rho_initial + delta_dir * 0.5, 1.0, 25.0
+                    )
+                elif selected_param == 2:
+                    current_speedup = _clamp(
+                        current_speedup + delta_dir * 0.05, 0.1, 3.0
+                    )
+                elif selected_param == 3:
+                    current_viscosity = _clamp(
+                        current_viscosity + delta_dir * 0.05, 0.0, 2.0
+                    )
+
+            particles.rho_initial = current_rho_initial
+            particles.viscosity = current_viscosity
+
+            dt: float = min(rl.get_frame_time() * current_speedup, 1.0 / 60.0)
+
             mouse_pos = np.array(
                 [
-                    rl.get_mouse_x() * mouse_scale.x,
-                    rl.get_mouse_y() * mouse_scale.y,
+                    float(rl.get_mouse_x()) * scale_x,
+                    float(rl.get_mouse_y()) * scale_y,
                 ],
                 dtype=float,
             )
+
             right_down = rl.is_mouse_button_down(rl.MOUSE_BUTTON_RIGHT)
             right_released = rl.is_mouse_button_released(rl.MOUSE_BUTTON_RIGHT)
             if rl.is_mouse_button_pressed(rl.MOUSE_BUTTON_RIGHT):
@@ -75,7 +131,6 @@ async def main() -> None:
                 particles.push_from_cursor(
                     mouse_pos, mouse_pos - previous_mouse_pos
                 )
-            previous_mouse_pos = mouse_pos
 
             if rl.is_mouse_button_pressed(rl.MOUSE_BUTTON_LEFT):
                 spawn_start = mouse_pos
@@ -89,6 +144,8 @@ async def main() -> None:
                 particles.add_volume(spawn_start, mouse_pos)
                 spawn_start = None
                 spawn_end = None
+
+            previous_mouse_pos = mouse_pos
             particles.update(dt)
 
             rl.begin_drawing()
@@ -109,6 +166,38 @@ async def main() -> None:
 
             rl.draw_text(f"Particle Count: {particles.count}", 10, 30, 20, rl.BLACK)
             rl.draw_text(f"FPS: {rl.get_fps()}", 10, 10, 20, rl.BLACK)
+
+            p1 = ">" if selected_param == 1 else " "
+            p2 = ">" if selected_param == 2 else " "
+            p3 = ">" if selected_param == 3 else " "
+            rl.draw_text(
+                f"{p1} [1] Density (rho_0): {current_rho_initial:.1f}",
+                10,
+                60,
+                18,
+                rl.DARKBLUE if selected_param == 1 else rl.BLACK,
+            )
+            rl.draw_text(
+                f"{p2} [2] Speed: {current_speedup:.2f}x",
+                10,
+                82,
+                18,
+                rl.DARKBLUE if selected_param == 2 else rl.BLACK,
+            )
+            rl.draw_text(
+                f"{p3} [3] Fluidity (visc): {current_viscosity:.2f}",
+                10,
+                104,
+                18,
+                rl.DARKBLUE if selected_param == 3 else rl.BLACK,
+            )
+            rl.draw_text(
+                "Left/Right: adjust | 1-3/Tab: select | R: reset",
+                10,
+                126,
+                15,
+                rl.DARKGRAY,
+            )
 
             rl.end_drawing()
             await asyncio.sleep(0)

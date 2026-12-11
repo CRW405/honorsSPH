@@ -21,6 +21,7 @@ viscosity: float = 0.2
 viscosity_slider_x = 625  # initial position of the viscosity slider handle
 density_slider_x = 625 #setting slider to middle of track
 rest_density: float = 8.0 
+particle_mass: float = 1.0
 dragging_viscosity = False
 dragging_density = False
 
@@ -28,6 +29,7 @@ async def main() -> None:
     global viscosity_slider_x, viscosity
     global density_slider_x, smoothing_radius, rest_density
     global dragging_viscosity, dragging_density
+    global particle_mass
     rl.set_config_flags(rl.FLAG_WINDOW_RESIZABLE | rl.FLAG_WINDOW_HIGHDPI)
     rl.init_window(screen_width, screen_height, "Honors SPH Fluid Sim")
     rl.set_window_size(window_width, screen_height)
@@ -102,7 +104,7 @@ async def main() -> None:
                 particles.add_volume(spawn_start, mouse_pos)
                 spawn_start = None
                 spawn_end = None
-            particles.update(dt, rho_initial=rest_density)
+            particles.update(dt, rho_initial=rest_density, particle_mass=particle_mass)
 
             rl.begin_drawing()
             rl.clear_background(rl.WHITE)
@@ -141,8 +143,7 @@ async def main() -> None:
         # Update density slider while dragging
             if dragging_density and rl.is_mouse_button_down(rl.MOUSE_BUTTON_LEFT):
                 density_slider_x = max(523, min(727, int(mouse_position.x)))
-                rest_density = 1.0 + (density_slider_x - 523) / (727 - 523) * 19.0
-
+                particle_mass = 0.25 + (density_slider_x - 523) / (727 - 523) * 1.75
 # Stop dragging when mouse is released
             if rl.is_mouse_button_released(rl.MOUSE_BUTTON_LEFT):
                 dragging_viscosity = False
@@ -166,6 +167,7 @@ async def main() -> None:
 
             rl.end_drawing()
             await asyncio.sleep(0)
+            
     finally:
         try:
             if particle_renderer is not None:
